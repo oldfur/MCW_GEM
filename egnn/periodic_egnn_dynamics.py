@@ -41,6 +41,33 @@ class PeriodicEGNNDynamics(nn.Module):
             list(itertools.product((-1., 0., 1.), repeat=3)), dtype=torch.float32
         ), persistent=False)
         self.last_atom_debug_info = {}
+        self._warned_singular_lattice = False
+
+    def _cartesian_to_fractional_delta(self, lattices, batch, cart_delta):
+        """Keep exact conversion for valid cells; tolerate singular sampled cells.
+
+        The lattice is not changed.  A singular cell remains an invalid raw
+        generation attempt, but must not abort all other crystals in the batch.
+        """
+        matrix = lattices[batch].transpose(-1, -2)
+        rhs = cart_delta.unsqueeze(-1)
+        try:
+            return torch.linalg.solve(matrix, rhs).squeeze(-1)
+        except torch.linalg.LinAlgError:
+            solved, info = torch.linalg.solve_ex(matrix, rhs, check_errors=False)
+            singular = info != 0
+            if not singular.any():
+                raise
+            fallback = torch.matmul(torch.linalg.pinv(matrix[singular]), rhs[singular])
+            solved = solved.clone()
+            solved[singular] = fallback
+            if not self._warned_singular_lattice:
+                affected = torch.unique(batch[singular]).detach().cpu().tolist()
+                print(f'[EGNN] Singular sampled lattice in batch crystals {affected}; '
+                      'using pseudoinverse for coordinate conversion only. '
+                      'Lattice remains unchanged and may yield an invalid CIF.', flush=True)
+                self._warned_singular_lattice = True
+            return solved.squeeze(-1)
 
     def configure_atom_type_mapping(self, **_kwargs):
         # LF_wrap owns the canonical atom mapping; the EGNN never embeds a
@@ -109,8 +136,8 @@ class PeriodicEGNNDynamics(nn.Module):
                 h, _ = getattr(block, f'gcl_{sub_idx}')(h, edge_index, edge_attr=edge_attr)
             cart = torch.bmm(pos.unsqueeze(1), lattices[batch]).squeeze(1)
             updated = block.gcl_equiv.coord_model(h, cart, edge_index, direction, edge_attr, None)
-            frac_delta = torch.linalg.solve(lattices[batch].transpose(-1, -2),
-                                            (updated - cart).unsqueeze(-1)).squeeze(-1)
+            frac_delta = self._cartesian_to_fractional_delta(
+                lattices, batch, updated - cart)
             cumulative_delta = cumulative_delta + frac_delta
             pos = torch.remainder(pos + frac_delta, 1.0)
 

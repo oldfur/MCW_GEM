@@ -68,6 +68,8 @@ def main():
     parser.add_argument('--dataset-folder-path', type=Path, required=True)
     parser.add_argument('--sample-seed', type=int, default=2026)
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--smoke', action='store_true',
+                        help='One 32-attempt round per GPU for interface validation')
     args = parser.parse_args()
 
     source_dir = Path(__file__).resolve().parents[1]
@@ -94,9 +96,11 @@ def main():
     else:
         checkpoint, epoch = newest_egnn_checkpoint(args.checkpoint_dir)
     verify_conditional_lattice_checkpoint(args.lattice_checkpoint)
+    rounds = 2 if args.smoke else 32
+    per_worker = rounds // 2 * 32
     command = [
         sys.executable, '-u', str(multi_script),
-        '--gpus', '4,7', '--num-rounds', '32',
+        '--gpus', '4,7', '--num-rounds', str(rounds),
         '--sample-seed', str(args.sample_seed),
         '--save-dir', str(output_dir),
         '--main-script', str(main_script),
@@ -127,7 +131,8 @@ def main():
     ]
     print(f'EGNN EMA checkpoint: {checkpoint} (epoch {epoch})', flush=True)
     print(f'Conditional lattice checkpoint: {args.lattice_checkpoint.resolve()}', flush=True)
-    print('Sampling: GPU 4 = 16 x 32 = 512; GPU 7 = 16 x 32 = 512', flush=True)
+    print(f'Sampling: GPU 4 = {rounds // 2} x 32 = {per_worker}; '
+          f'GPU 7 = {rounds // 2} x 32 = {per_worker}', flush=True)
     print('Mode: geometry_correction=False, atom_decode_mode=raw_argmax', flush=True)
     print(f'Command: {shlex.join(command)}', flush=True)
     if args.dry_run:
@@ -138,11 +143,12 @@ def main():
     for index in (0, 1):
         metrics_path = output_dir / f'worker_{index:02d}' / 'metrics.json'
         metrics = json.loads(metrics_path.read_text())
-        if (metrics.get('num_requested') != 512 or metrics.get('num_generated') != 512
+        if (metrics.get('num_requested') != per_worker
+                or metrics.get('num_generated') != per_worker
                 or metrics.get('geometry_correction') is not False
                 or metrics.get('atom_decode_mode') != 'raw_argmax'):
             raise RuntimeError(f'Unexpected worker metrics in {metrics_path}: {metrics}')
-        print(f'worker_{index:02d}: generated=512, finalized_cifs='
+        print(f'worker_{index:02d}: generated={per_worker}, finalized_cifs='
               f'{metrics.get("num_finalized_cifs")}', flush=True)
 
 

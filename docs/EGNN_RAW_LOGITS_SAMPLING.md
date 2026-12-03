@@ -76,3 +76,24 @@ that count separately from generation attempts. This run does not rerun MACE.
 
 The development environment cannot authenticate to the GPU server. The dry run
 and launch above must be executed from a server session after code sync.
+
+## Recovery after the first failed run
+
+The first 1,024-attempt run exited before generating any CIFs. Both workers
+encountered singular sampled lattices in the EGNN Cartesian-to-fractional
+coordinate conversion. This is the first worker exception; the outer
+`CalledProcessError` only relayed the worker exits. The EGNN adapter now uses
+the original exact solve for ordinary cells and a pseudoinverse only for a
+singular cell. It logs the affected batch index once per worker. It does not
+change the lattice, apply geometry correction, or turn an invalid lattice into
+a valid sample. Existing lattice rejection and retry behavior is unchanged.
+
+After syncing this fix to the server, run one 32-attempt round per GPU with
+`--smoke` and a **new** output directory, for example
+`sample_egnn_epoch259_raw_logits_smoke_v2`. If both workers complete and their
+metrics each show 32 generated attempts, rerun the launcher without `--smoke`
+using another **new** directory such as
+`sample_egnn_epoch259_raw_logits_1024_v2`. Keep all other arguments from the
+command above; the pinned checkpoint and sampling mode stay identical. The
+smoke test checks the interface but cannot guarantee that no other invalid
+lattice will be encountered in 1,024 attempts.
