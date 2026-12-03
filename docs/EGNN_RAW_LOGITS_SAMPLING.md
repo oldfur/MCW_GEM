@@ -1,5 +1,16 @@
 # EGNN raw-geometry/raw-logit 1,024-attempt sampling
 
+**Hold the 1,024-attempt run pending lattice-conditioning review.** After the
+singular-cell crash, code tracing found that the lattice model returns physical
+lengths and angles, while LF_wrap sampling passes these values to `phi()`,
+which applies the training-time unnormalization again (lengths x3, angles
+x18 with the current defaults). The cell filter checks the physical values,
+not these transformed values. The singular-solve pseudoinverse workaround in
+commit `92ac017` only prevents a batch crash; it does not correct the model
+conditioning. A smoke run may test process completion, but its structures
+must not be treated as a valid EGNN ablation result until the conditioning
+convention is reconciled with the EquiformerV2 comparison.
+
 This reproduces the historical `raw_geometry_raw_logits` component setting with
 the new EGNN backbone. `--geometry-correction False` disables the post-generation
 geometry interventions, while `--atom-decode-mode raw_argmax` uses the atom
@@ -88,7 +99,7 @@ singular cell. It logs the affected batch index once per worker. It does not
 change the lattice, apply geometry correction, or turn an invalid lattice into
 a valid sample. Existing lattice rejection and retry behavior is unchanged.
 
-After syncing this fix to the server, run one 32-attempt round per GPU with
+After resolving the conditioning convention, run one 32-attempt round per GPU with
 `--smoke` and a **new** output directory, for example
 `sample_egnn_epoch259_raw_logits_smoke_v2`. If both workers complete and their
 metrics each show 32 generated attempts, rerun the launcher without `--smoke`
