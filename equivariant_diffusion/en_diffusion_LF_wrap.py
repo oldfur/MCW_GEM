@@ -4381,6 +4381,10 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
         volume = lattice_volume(rl, ra)     # [B]
         _log_lattice_sampling_batch(rl, ra, lattice_num_atoms, LatticeGenModel)
         cell = self.compute_lattice_matrix(rl, ra)  # [B,3,3]
+        # The lattice generator returns physical units. phi() follows the
+        # EquiformerV2 training convention and unnormalizes its inputs, so
+        # supply normalized conditioning to either coordinate backbone.
+        phi_rl, phi_ra = self.phi_normalize_la(rl, ra)
         N = node_mask.squeeze(-1).sum(-1)   # [B]        
         B = n_samples
         device = node_mask.device
@@ -4461,7 +4465,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
             if self.sde_type == 've': # VE-SDE
                 for _ in range(n_corrector_steps):
                     net_out = self.phi(
-                        zx, t_tensor, node_mask, edge_mask, context, rl=rl, ra=ra,
+                        zx, t_tensor, node_mask, edge_mask, context, rl=phi_rl, ra=phi_ra,
                         atom_type_state=atom_type_state,
                     )
                     atom_type_state = net_out[:, :, self.n_dims:self.n_dims+self.num_classes]
@@ -4497,7 +4501,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
                 for _ in range(n_corrector_steps):
                     # 网络前向 -> 得分
                     net_out = self.phi(
-                        zx, t_tensor, node_mask, edge_mask, context, rl=rl, ra=ra,
+                        zx, t_tensor, node_mask, edge_mask, context, rl=phi_rl, ra=phi_ra,
                         atom_type_state=atom_type_state,
                     )
                     atom_type_state = net_out[:, :, self.n_dims:self.n_dims+self.num_classes]
@@ -4543,7 +4547,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
                     x=zx,
                     t=t,
                     dt=dt,
-                    rl=rl, ra=ra,
+                    rl=phi_rl, ra=phi_ra,
                     node_mask=node_mask,
                     edge_mask=edge_mask,
                     context=context,
@@ -4556,7 +4560,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
                     x=zx,
                     t=t,
                     dt=dt,
-                    rl=rl, ra=ra,
+                    rl=phi_rl, ra=phi_ra,
                     node_mask=node_mask,
                     edge_mask=edge_mask,
                     context=context,
@@ -4839,6 +4843,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
         volume = lattice_volume(rl, ra)     # [B]
         N = node_mask.squeeze(-1).sum(-1)   # [B]
         cell = self.compute_lattice_matrix(rl, ra)  # [B,3,3]
+        phi_rl, phi_ra = self.phi_normalize_la(rl, ra)
 
         len_scale = (volume / (N + 1e-8)).pow(1/3).view(B,1,1)  # [B,1,1]
 
@@ -4906,7 +4911,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
             for _ in range(n_corrector_steps):
                 # 网络前向 -> 得分
                 net_out = self.phi(
-                    zx, t_tensor, node_mask, edge_mask, context, rl=rl, ra=ra,
+                    zx, t_tensor, node_mask, edge_mask, context, rl=phi_rl, ra=phi_ra,
                     atom_type_state=atom_type_state,
                 )
                 atom_type_state = net_out[:, :, self.n_dims:self.n_dims+self.num_classes]
@@ -4952,7 +4957,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
                 x=zx,
                 t=t,
                 dt=dt,
-                rl=rl, ra=ra,
+                rl=phi_rl, ra=phi_ra,
                 node_mask=node_mask,
                 edge_mask=edge_mask,
                 context=context,
