@@ -82,7 +82,9 @@ tail -n 50 -f /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20
 
 `nohup` keeps training running after the terminal disconnects; `PYTHONUNBUFFERED=1` and `--no-capture-output` make progress visible promptly with `tail -f`. Pressing Ctrl-C in `tail` only stops log viewing. `WANDB_MODE=disabled` and `--no_wandb` prevent wandb network activity; this DDP entry point does not initialize wandb. `CUDA_VISIBLE_DEVICES=4,7` maps physical GPUs 4/7 to DDP local ranks 0/1. Per-rank batch 64 gives effective global batch 128, matching the historical DataParallel command. The MP-20 split uses its original seeded index permutation. DDP shuffles the two rank shards each epoch with a shared deterministic seed. EMA and optimizer states are saved on rank 0 every 10 epochs; all ranks synchronously participate in gradient reduction. No validation sampling or MACE runs in this entry point.
 
-Derived checkpoint directory (created by the command): `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/`. It is separate from the Equiformer directory above. The actual checkpoint filename is printed when saved, in the form `checkpoint_epoch<E>.pt`; no remote EGNN checkpoint exists yet. Log path is `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log`.
+The updated entry point prints `epoch=<E> train_loss=<mean> train_x_error=<mean> steps=<global optimizer steps> elapsed_s=<seconds>` after reducing the batch means across both ranks. An already running Python process retains the code it loaded at startup; it will continue to print only step loss until restarted from a checkpoint. Its existing step lines can still be aggregated by epoch without interrupting training.
+
+Derived checkpoint directory (created by the command): `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/`. It is separate from the Equiformer directory above. The actual checkpoint filename is printed when saved, in the form `checkpoint_epoch<E>.pt`. Log path is `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log`.
 
 ## Resume command
 

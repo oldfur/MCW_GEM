@@ -120,6 +120,9 @@ def main():
         sampler.set_epoch(epoch)
         model_ddp.train()
         epoch_start = time.perf_counter()
+        # Every rank has the same number of full batches. Summing their batch
+        # means gives the true epoch mean across the two data shards.
+        epoch_totals = torch.zeros(3, device=args.device, dtype=torch.float64)
         for data in loader:
             batch = reshape(data, args.device, args.dtype, include_charges=True)
             frac = batch['frac_coords'].to(args.device, args.dtype)
@@ -137,6 +140,9 @@ def main():
             loss = nll + args.ode_regularization * reg
             if not torch.isfinite(loss):
                 raise FloatingPointError(f'nonfinite loss at epoch={epoch} step={steps}')
+            epoch_totals[0] += loss.detach().mean()
+            epoch_totals[1] += loss_dict['x_error'].detach().mean()
+            epoch_totals[2] += 1
             loss.backward()
             if args.clip_grad:
                 utils.gradient_clipping(model, gradnorm_queue)
@@ -161,10 +167,16 @@ def main():
                       f'x_error={loss_dict["x_error"].mean().item():.6f}', flush=True)
             if args.smoke_steps and steps >= args.smoke_steps:
                 break
+        dist.all_reduce(epoch_totals, op=dist.ReduceOp.SUM)
+        if rank == 0:
+            count = epoch_totals[2].item()
+            print(f'epoch={epoch} train_loss={epoch_totals[0].item()/count:.6f} '
+                  f'train_x_error={epoch_totals[1].item()/count:.6f} '
+                  f'steps={int(count / dist.get_world_size())} '
+                  f'elapsed_s={time.perf_counter()-epoch_start:.1f}', flush=True)
         if args.smoke_steps:
             break
         if rank == 0:
-            print(f'epoch={epoch} elapsed_s={time.perf_counter()-epoch_start:.1f}', flush=True)
             if (epoch + 1) % args.checkpoint_every == 0:
                 checkpoint = {
                     'epoch': epoch, 'backbone': args.backbone,
