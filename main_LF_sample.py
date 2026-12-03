@@ -127,6 +127,31 @@ def get_optim(args, generative_model):
     return optim
 
 
+def load_coordinate_checkpoint(model, checkpoint_path, backbone):
+    """Load an LF_wrap coordinate checkpoint, including DDP EMA bundles."""
+    checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=True)
+    if isinstance(checkpoint, dict) and 'ema' in checkpoint and 'model' in checkpoint:
+        if checkpoint.get('backbone') != backbone:
+            raise ValueError(
+                f"Checkpoint backbone {checkpoint.get('backbone')!r} does not match {backbone!r}"
+            )
+        model.load_state_dict(checkpoint['ema'], strict=True)
+        print(f'Loaded EMA from DDP checkpoint: {checkpoint_path} '
+              f'(epoch {checkpoint.get("epoch")}, backbone {backbone})')
+        return
+    if backbone == 'egnn':
+        raise ValueError('EGNN sampling requires a DDP checkpoint with model and ema states')
+    current = model.state_dict()
+    matched = {}
+    for key, value in checkpoint.items():
+        if key in current and torch.is_tensor(value) and value.shape == current[key].shape:
+            matched[key] = value
+        else:
+            print(f'Skipping incompatible checkpoint key: {key}')
+    missing, _ = model.load_state_dict(matched, strict=False)
+    print(f'Loaded legacy checkpoint: {checkpoint_path}; missing keys: {missing}')
+
+
 def _extract_lattice_state_dict(checkpoint):
     if not isinstance(checkpoint, dict):
         raise TypeError('Lattice checkpoint must contain a state-dict mapping')
@@ -248,22 +273,10 @@ def main(args):
 
     if args.pretrained_model:
         print("device: ", args.device)
-        state_dict = torch.load(args.pretrained_model, map_location=args.device)
-            
-        current_model_dict = model.state_dict()
-        new_state_dict = {}
-            
-        for k,v in state_dict.items():
-            if k in current_model_dict:
-                if v.size() == current_model_dict[k].size():
-                    new_state_dict[k] = v
-                else:
-                    print('warning size not match: ', k, v.size(), current_model_dict[k].size())
-            else:
-                print(f"unexpected key {k} not in current model")
-            
-        miss_key, unexcept_key  =  model.load_state_dict(new_state_dict, strict=False)
-        print(f"load from {args.pretrained_model}, miss_key: {miss_key}")
+        load_coordinate_checkpoint(
+            model, args.pretrained_model,
+            getattr(args, 'backbone', 'equiformerv2'),
+        )
 
     print("Model constructed successfully.")
 
@@ -310,6 +323,8 @@ if __name__ == '__main__':
                             'kernel_dynamics | egnn_dynamics |gnn_dynamics')
     parser.add_argument('--probabilistic_model', type=str, default='diffusion',
                         help='diffusion')
+    parser.add_argument('--backbone', choices=('equiformerv2', 'egnn'),
+                        default='equiformerv2')
     parser.add_argument('--diffusion_steps', type=int, default=1000)
     parser.add_argument('--diffusion_noise_schedule', type=str, default='polynomial_2',
                         help='learned, cosine')
