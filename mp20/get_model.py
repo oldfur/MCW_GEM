@@ -11,6 +11,7 @@ from equivariant_diffusion.en_diffusion_another import EnVariationalDiffusion_an
 from egnn.EGNN_MP20_another2 import EGNN_dynamics_MP20_another2
 from egnn.Equiformer_dynamics import EquiformerV2Dynamics
 from egnn.Equiformer_dynamics_F import EquiformerV2DynamicsF
+from egnn.periodic_egnn_dynamics import PeriodicEGNNDynamics
 from equivariant_diffusion.en_diffusion_trans import EquiTransVariationalDiffusion
 from equivariant_diffusion.en_diffusion_Lfirst import EquiTransVariationalDiffusion_Lfirst
 from equivariant_diffusion.en_diffusion_Lhard import EquiTransVariationalDiffusion_Lhard
@@ -237,7 +238,20 @@ def get_model(args, device, dataset_info, dataloader_train,
             otf_graph=True, # on-the-fly graph
             )
     elif args.probabilistic_model == 'diffusion_LF' or args.probabilistic_model == 'diffusion_LF_wrap':
-        net_dynamics = EquiformerV2DynamicsF(hidden_dim=128, latent_dim=0,            
+        backbone = getattr(args, 'backbone', 'equiformerv2')
+        if backbone == 'egnn':
+            if args.probabilistic_model != 'diffusion_LF_wrap':
+                raise ValueError('EGNN ablation supports diffusion_LF_wrap only')
+            net_dynamics = PeriodicEGNNDynamics(
+                num_atom_types=len(dataset_info['atom_decoder']),
+                hidden_nf=args.nf, n_layers=args.n_layers,
+                inv_sublayers=args.inv_sublayers,
+                normalization_factor=args.normalization_factor,
+                aggregation_method=args.aggregation_method,
+                device=device,
+            )
+        elif backbone == 'equiformerv2':
+            net_dynamics = EquiformerV2DynamicsF(hidden_dim=128, latent_dim=0,
             max_neighbors=12, radius=12., condition_time='embed', 
             time_dim=128, embed_noisy_types=False, regress_energy=False, 
             regress_forces=True, regress_atoms=True, regress_lattices=True,
@@ -248,6 +262,8 @@ def get_model(args, device, dataset_info, dataloader_train,
             use_pbc=True, # use pbc
             otf_graph=True, # on-the-fly graph
             )
+        else:
+            raise ValueError(f'Unknown backbone: {backbone}')
 
         if hasattr(net_dynamics, "configure_atom_type_mapping"):
             net_dynamics.configure_atom_type_mapping(

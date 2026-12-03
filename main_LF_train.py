@@ -308,8 +308,7 @@ def main(args):
 
 
 
-if __name__ == '__main__':
-    # Parse arguments
+def build_parser():
     parser = argparse.ArgumentParser(description='E3Diffusion')
     parser.add_argument('--dataset_folder_path', type=str, default='./mp20/raw',)
     parser.add_argument('--exp_name', type=str, default='debug_mp20')
@@ -468,8 +467,13 @@ if __name__ == '__main__':
     # the strength of symmetry gradient for sampling
     parser.add_argument("--lambda_sym", type=float, default=0.0, help="the weight of symmetry term for guidance sampling")
     
+    parser.add_argument('--backbone', choices=('equiformerv2', 'egnn'), default='equiformerv2')
     parser = setup_shared_args(parser)
-    args = parser.parse_args()
+    return parser
+
+
+if __name__ == '__main__':
+    args = build_parser().parse_args()
     
     args.cuda = not args.no_cuda and torch.cuda.is_available()
     args.device = torch.device(args.device)
