@@ -16,6 +16,21 @@ import sys
 import torch
 
 
+def verify_egnn_checkpoint(path):
+    match = re.fullmatch(r'checkpoint_epoch(\d+)\.pt', path.name)
+    if match is None:
+        raise ValueError(f'Unexpected EGNN checkpoint filename: {path}')
+    epoch = int(match.group(1))
+    state = torch.load(path, map_location='cpu', weights_only=True)
+    if not (isinstance(state, dict)
+            and state.get('epoch') == epoch and state.get('backbone') == 'egnn'
+            and state.get('global_batch') == 128
+            and isinstance(state.get('ema'), dict)
+            and 'dynamics.egnn.embedding.weight' in state['ema']):
+        raise ValueError(f'Incomplete or incompatible EGNN checkpoint: {path}')
+    return path.resolve(), epoch
+
+
 def newest_egnn_checkpoint(directory):
     candidates = []
     for path in directory.glob('checkpoint_epoch*.pt'):
@@ -24,13 +39,7 @@ def newest_egnn_checkpoint(directory):
             candidates.append((int(match.group(1)), path))
     for epoch, path in sorted(candidates, reverse=True):
         try:
-            state = torch.load(path, map_location='cpu', weights_only=True)
-            if (isinstance(state, dict)
-                    and state.get('epoch') == epoch and state.get('backbone') == 'egnn'
-                    and state.get('global_batch') == 128
-                    and isinstance(state.get('ema'), dict)
-                    and 'dynamics.egnn.embedding.weight' in state['ema']):
-                return path.resolve(), epoch
+            return verify_egnn_checkpoint(path)
         except (OSError, RuntimeError, ValueError, EOFError) as exc:
             print(f'Skipping unreadable checkpoint {path}: {exc}', file=sys.stderr)
     raise SystemExit(f'No complete EGNN DDP checkpoint in {directory}')
@@ -50,6 +59,8 @@ def verify_conditional_lattice_checkpoint(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint-dir', type=Path, required=True)
+    parser.add_argument('--checkpoint', type=Path,
+                        help='Pin an exact EGNN checkpoint instead of choosing the latest')
     parser.add_argument('--lattice-checkpoint', type=Path, required=True)
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--work-dir', type=Path, required=True)
@@ -74,7 +85,14 @@ def main():
     if output_dir.exists():
         parser.error(f'Refusing to reuse existing output directory: {output_dir}')
 
-    checkpoint, epoch = newest_egnn_checkpoint(args.checkpoint_dir)
+    if args.checkpoint is not None:
+        if not args.checkpoint.is_file():
+            parser.error(f'Checkpoint does not exist: {args.checkpoint}')
+        if args.checkpoint.parent.resolve() != args.checkpoint_dir.resolve():
+            parser.error('--checkpoint must be inside --checkpoint-dir')
+        checkpoint, epoch = verify_egnn_checkpoint(args.checkpoint)
+    else:
+        checkpoint, epoch = newest_egnn_checkpoint(args.checkpoint_dir)
     verify_conditional_lattice_checkpoint(args.lattice_checkpoint)
     command = [
         sys.executable, '-u', str(multi_script),

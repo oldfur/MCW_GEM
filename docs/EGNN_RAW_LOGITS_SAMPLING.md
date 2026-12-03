@@ -7,16 +7,19 @@ logits without constrained composition search or the all-H rescue. The one
 Langevin corrector step remains part of the original reverse diffusion sampler;
 it is not a post-generation geometry correction.
 
-The launcher chooses the highest readable EGNN DDP checkpoint in the specified
-directory and loads its **EMA** state strictly. It rejects a mismatched backbone
-or incomplete checkpoint. The conditional lattice `p(L|n)` checkpoint at epoch
+The commands below pin `checkpoint_epoch259.pt`, the highest saved checkpoint
+reported by the server on 2026-12-03. The launcher loads its **EMA** state
+strictly and rejects a mismatched backbone or incomplete checkpoint. Omit
+`--checkpoint` to choose the highest readable checkpoint at launch time instead.
+The conditional lattice `p(L|n)` checkpoint at epoch
 220 is the one recorded in the historical component-ablation run configuration.
 The path is verified by the launcher before starting either worker.
 
 Total requested attempts: `32 rounds × 32 samples = 1,024`. The existing
 `sample_multi_gpu.py` splits this into 16 rounds on physical GPU 4 and 16 on
 physical GPU 7, giving 512 attempts per worker. Worker seeds are 2026 and 2042.
-The output directory must be new; the launcher refuses to reuse one.
+The output directory must be new; the launcher refuses to reuse one. Ensure
+the training process has released GPUs 4 and 7 before starting sampling.
 
 ## Dry run on the server
 
@@ -28,8 +31,9 @@ cd /data1/mcw/mcw/MCW_GEM
 conda run --no-capture-output -n mpgem python -u \
   /home/mcw/mcw/MCW_GEM/scripts/sample_egnn_raw_logits_1024.py \
   --checkpoint-dir /data1/mcw/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap \
+  --checkpoint /data1/mcw/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/checkpoint_epoch259.pt \
   --lattice-checkpoint /home/mcw/data1/mcw/MCW_GEM/outputs/lattice_cond_n/diffusion_L/generative_model_ema_epoch220.npy \
-  --output-dir /data1/mcw/mcw/MCW_GEM/outputs/sample_egnn_raw_logits_1024 \
+  --output-dir /data1/mcw/mcw/MCW_GEM/outputs/sample_egnn_epoch259_raw_logits_1024 \
   --work-dir /data1/mcw/mcw/MCW_GEM \
   --datadir /home/mcw/mcw/MCW_GEM/mp20 \
   --dataset-folder-path /home/mcw/mcw/MCW_GEM/mp20/raw \
@@ -41,15 +45,17 @@ conda run --no-capture-output -n mpgem python -u \
 ```bash
 set -euo pipefail
 cd /data1/mcw/mcw/MCW_GEM
-OUT=/data1/mcw/mcw/MCW_GEM/outputs/sample_egnn_raw_logits_1024
-LOG=/data1/mcw/mcw/MCW_GEM/outputs/sample_egnn_raw_logits_1024.log
+OUT=/data1/mcw/mcw/MCW_GEM/outputs/sample_egnn_epoch259_raw_logits_1024
+LOG=/data1/mcw/mcw/MCW_GEM/outputs/sample_egnn_epoch259_raw_logits_1024.log
 test ! -e "$OUT"
+test -s /data1/mcw/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/checkpoint_epoch259.pt
 test -s /home/mcw/data1/mcw/MCW_GEM/outputs/lattice_cond_n/diffusion_L/generative_model_ema_epoch220.npy
 touch "$LOG"
 nohup env PYTHONUNBUFFERED=1 WANDB_MODE=disabled \
   conda run --no-capture-output -n mpgem python -u \
   /home/mcw/mcw/MCW_GEM/scripts/sample_egnn_raw_logits_1024.py \
   --checkpoint-dir /data1/mcw/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap \
+  --checkpoint /data1/mcw/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/checkpoint_epoch259.pt \
   --lattice-checkpoint /home/mcw/data1/mcw/MCW_GEM/outputs/lattice_cond_n/diffusion_L/generative_model_ema_epoch220.npy \
   --output-dir "$OUT" \
   --work-dir /data1/mcw/mcw/MCW_GEM \
