@@ -56,7 +56,9 @@ test -d /home/mcw/mcw/MCW_GEM/mp20/raw
 test -f /home/mcw/mcw/MCW_GEM/scripts/train_backbone_ddp.py
 cd /home/mcw/data1/mcw/MCW_GEM
 mkdir -p outputs/train_LF_wrap_egnn_backbone_20261203
-CUDA_VISIBLE_DEVICES=4,7 OMP_NUM_THREADS=1 conda run --no-capture-output -n mpgem \
+touch /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log
+nohup env CUDA_VISIBLE_DEVICES=4,7 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1 WANDB_MODE=disabled \
+  conda run --no-capture-output -n mpgem \
   torchrun --standalone --nproc_per_node=2 \
   /home/mcw/mcw/MCW_GEM/scripts/train_backbone_ddp.py \
   --device cuda --backbone egnn \
@@ -73,10 +75,12 @@ CUDA_VISIBLE_DEVICES=4,7 OMP_NUM_THREADS=1 conda run --no-capture-output -n mpge
   --lambda_l 1 --lambda_a 1 --lambda_type 0.1 \
   --ema_decay 0.9999 --clip_grad True --checkpoint-every 10 \
   --n_report_steps 16 --no_wandb \
-  2>&1 | tee -a /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log
+  >> /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log 2>&1 < /dev/null &
+echo "Training PID: $!"
+tail -n 50 -f /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log
 ```
 
-`CUDA_VISIBLE_DEVICES=4,7` maps physical GPUs 4/7 to DDP local ranks 0/1. Per-rank batch 64 gives effective global batch 128, matching the historical DataParallel command. The MP-20 split uses its original seeded index permutation. DDP shuffles the two rank shards each epoch with a shared deterministic seed. EMA and optimizer states are saved on rank 0 every 10 epochs; all ranks synchronously participate in gradient reduction. No validation sampling or MACE runs in this entry point.
+`nohup` keeps training running after the terminal disconnects; `PYTHONUNBUFFERED=1` and `--no-capture-output` make progress visible promptly with `tail -f`. Pressing Ctrl-C in `tail` only stops log viewing. `WANDB_MODE=disabled` and `--no_wandb` prevent wandb network activity; this DDP entry point does not initialize wandb. `CUDA_VISIBLE_DEVICES=4,7` maps physical GPUs 4/7 to DDP local ranks 0/1. Per-rank batch 64 gives effective global batch 128, matching the historical DataParallel command. The MP-20 split uses its original seeded index permutation. DDP shuffles the two rank shards each epoch with a shared deterministic seed. EMA and optimizer states are saved on rank 0 every 10 epochs; all ranks synchronously participate in gradient reduction. No validation sampling or MACE runs in this entry point.
 
 Derived checkpoint directory (created by the command): `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/`. It is separate from the Equiformer directory above. The actual checkpoint filename is printed when saved, in the form `checkpoint_epoch<E>.pt`; no remote EGNN checkpoint exists yet. Log path is `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log`.
 
@@ -89,7 +93,9 @@ set -euo pipefail
 cd /home/mcw/data1/mcw/MCW_GEM
 EGNN_CKPT=$(ls -t /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/checkpoint_epoch*.pt | head -1)
 test -f "$EGNN_CKPT"
-CUDA_VISIBLE_DEVICES=4,7 OMP_NUM_THREADS=1 conda run --no-capture-output -n mpgem \
+touch /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log
+nohup env CUDA_VISIBLE_DEVICES=4,7 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1 WANDB_MODE=disabled \
+  conda run --no-capture-output -n mpgem \
   torchrun --standalone --nproc_per_node=2 \
   /home/mcw/mcw/MCW_GEM/scripts/train_backbone_ddp.py \
   --device cuda --backbone egnn \
@@ -106,7 +112,9 @@ CUDA_VISIBLE_DEVICES=4,7 OMP_NUM_THREADS=1 conda run --no-capture-output -n mpge
   --lambda_l 1 --lambda_a 1 --lambda_type 0.1 \
   --ema_decay 0.9999 --clip_grad True --checkpoint-every 10 \
   --n_report_steps 16 --no_wandb --resume "$EGNN_CKPT" \
-  2>&1 | tee -a /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log
+  >> /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log 2>&1 < /dev/null &
+echo "Training PID: $!"
+tail -n 50 -f /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log
 ```
 
 The loader checks the saved backbone and global batch, restores model, EMA, optimizer, adaptive gradient clipping queue, and advances to the next epoch. Randomized diffusion noise and distributed sampler order are deterministic from seed, rank, and epoch. Do not use the old Equiformer `.npy` checkpoint for this new architecture.
