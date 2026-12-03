@@ -84,6 +84,17 @@ tail -n 50 -f /home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20
 
 The updated entry point prints `epoch=<E> train_loss=<mean> train_x_error=<mean> steps=<global optimizer steps> elapsed_s=<seconds>` after reducing the batch means across both ranks. An already running Python process retains the code it loaded at startup; it will continue to print only step loss until restarted from a checkpoint. Its existing step lines can still be aggregated by epoch without interrupting training.
 
+To plot the exact epoch means from the resumed run without touching the model or checkpoints, run this CPU command whenever needed:
+
+```bash
+conda run --no-capture-output -n mpgem python /home/mcw/mcw/MCW_GEM/scripts/plot_egnn_loss.py \
+  --log /data1/mcw/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203_resume.log \
+  --output-prefix /data1/mcw/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/loss_trend \
+  --window 10 --recent 50
+```
+
+The script writes PNG and PDF figures for the full run and, once available, the latest 50 epochs. It reads only `train_loss=` epoch summaries; the earlier interleaved step-only log cannot supply exact epoch means. The curve measures training convergence, not validation performance.
+
 Derived checkpoint directory (created by the command): `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203/diffusion_LF_wrap/`. It is separate from the Equiformer directory above. The actual checkpoint filename is printed when saved, in the form `checkpoint_epoch<E>.pt`. Log path is `/home/mcw/data1/mcw/MCW_GEM/outputs/train_LF_wrap_egnn_backbone_20261203.log`.
 
 ## Resume command
