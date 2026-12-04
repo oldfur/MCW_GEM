@@ -3676,8 +3676,11 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
         alpha_s = self.alpha(gamma_s, target_tensor=zt)
         alpha_t = self.alpha(gamma_t, target_tensor=zt)
 
-        # Neural net prediction.
-        score = self.phi(zt, t, node_mask, edge_mask, context, rl=rl, ra=ra) / sigma_t # scale back to score with sigma_t
+        # The legacy sampler also receives physical lattice units. Keep its
+        # phi() conditioning consistent with the SDE sampler and training.
+        phi_rl, phi_ra = self.phi_normalize_la(rl, ra)
+        score = self.phi(zt, t, node_mask, edge_mask, context,
+                         rl=phi_rl, ra=phi_ra) / sigma_t # scale back to score with sigma_t
 
         # Compute mu for p(zs | zt).
         score_pos = score[:, :, :3]
