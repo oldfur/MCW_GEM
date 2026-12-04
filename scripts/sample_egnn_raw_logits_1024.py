@@ -67,6 +67,8 @@ def main():
     parser.add_argument('--datadir', type=Path, required=True)
     parser.add_argument('--dataset-folder-path', type=Path, required=True)
     parser.add_argument('--sample-seed', type=int, default=2026)
+    parser.add_argument('--sampling-length-scale', choices=('cell', 'none'),
+                        default='cell', help='cell: historical 1/c_L; none: sampling-only ablation')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--smoke', action='store_true',
                         help='One 32-attempt round per GPU for interface validation')
@@ -117,6 +119,7 @@ def main():
         '--diffusion_steps', '1000', '--probabilistic_model', 'diffusion_LF_wrap',
         '--sde_type', 've', '--coord-noise-metric', 'fractional',
         '--coord-score-parameterization', 'sigma_score_f',
+        '--sampling-length-scale', args.sampling_length_scale,
         '--datadir', str(args.datadir.resolve()),
         '--dataset_folder_path', str(args.dataset_folder_path.resolve()),
         '--LatticeGenModel', 'diffusion_L',
@@ -133,7 +136,8 @@ def main():
     print(f'Conditional lattice checkpoint: {args.lattice_checkpoint.resolve()}', flush=True)
     print(f'Sampling: GPU 4 = {rounds // 2} x 32 = {per_worker}; '
           f'GPU 7 = {rounds // 2} x 32 = {per_worker}', flush=True)
-    print('Mode: geometry_correction=False, atom_decode_mode=raw_argmax', flush=True)
+    print(f'Mode: geometry_correction=False, atom_decode_mode=raw_argmax, '
+          f'sampling_length_scale={args.sampling_length_scale}', flush=True)
     print(f'Command: {shlex.join(command)}', flush=True)
     if args.dry_run:
         return
@@ -146,7 +150,9 @@ def main():
         if (metrics.get('num_requested') != per_worker
                 or metrics.get('num_generated') != per_worker
                 or metrics.get('geometry_correction') is not False
-                or metrics.get('atom_decode_mode') != 'raw_argmax'):
+                or metrics.get('atom_decode_mode') != 'raw_argmax'
+                or (metrics.get('run_config') or {}).get('sampling_length_scale')
+                    != args.sampling_length_scale):
             raise RuntimeError(f'Unexpected worker metrics in {metrics_path}: {metrics}')
         print(f'worker_{index:02d}: generated={per_worker}, finalized_cifs='
               f'{metrics.get("num_finalized_cifs")}', flush=True)

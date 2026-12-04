@@ -223,6 +223,12 @@ def main(args):
     # 3 Load model and create optimizer
     # 如果没有设置预训练模型，则直接使用当前模型的参数进行训练
     model, nodes_dist, prop_dist = construct_model(args, dataset_info, dataloaders['train'])
+    if args.sampling_length_scale != 'cell':
+        if args.probabilistic_model != 'diffusion_LF_wrap':
+            raise ValueError('--sampling-length-scale none requires diffusion_LF_wrap')
+    if args.probabilistic_model == 'diffusion_LF_wrap':
+        model.sampling_length_scale = args.sampling_length_scale
+        print(f'[SamplingLengthScale] mode={args.sampling_length_scale}', flush=True)
     model = add_first_nan_detector(model)
     
     lattice_state_dict = None
@@ -325,6 +331,9 @@ if __name__ == '__main__':
                         help='diffusion')
     parser.add_argument('--backbone', choices=('equiformerv2', 'egnn'),
                         default='equiformerv2')
+    parser.add_argument('--sampling-length-scale', choices=('cell', 'none'),
+                        default='cell',
+                        help='Reverse-sampling score factor: cell uses 1/c_L; none removes it. Training is unchanged.')
     parser.add_argument('--diffusion_steps', type=int, default=1000)
     parser.add_argument('--diffusion_noise_schedule', type=str, default='polynomial_2',
                         help='learned, cosine')

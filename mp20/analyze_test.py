@@ -282,6 +282,7 @@ def _run_config_payload(args, epoch):
         "num_samples": num_samples,
         "num_rounds": int(getattr(args, "num_rounds", 1)),
         "batch_size": int(getattr(args, "sample_batch_size", 0)),
+        "sampling_length_scale": getattr(args, "sampling_length_scale", "cell"),
         "geometry_correction": bool(getattr(args, "geometry_correction", True)),
         "geometry_correction_mode": getattr(args, "geometry_correction_mode", "default"),
         "zbl_correction_inner_steps": int(getattr(args, "zbl_correction_inner_steps", 20)),
