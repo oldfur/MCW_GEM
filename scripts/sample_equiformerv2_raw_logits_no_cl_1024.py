@@ -16,6 +16,7 @@ import sys
 import torch
 
 from sample_egnn_raw_logits_1024 import verify_conditional_lattice_checkpoint
+from sample_multi_gpu import parse_gpu_list
 
 
 def main():
@@ -27,10 +28,14 @@ def main():
     parser.add_argument('--datadir', type=Path, required=True)
     parser.add_argument('--dataset-folder-path', type=Path, required=True)
     parser.add_argument('--sample-seed', type=int, default=2026)
+    parser.add_argument('--gpus', type=parse_gpu_list, default=parse_gpu_list('4,7'),
+                        help='Two physical GPU IDs, e.g. 0,2 (default: 4,7)')
     parser.add_argument('--smoke', action='store_true',
                         help='One 32-attempt round per GPU')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
+    if len(args.gpus) != 2 or len(set(args.gpus)) != 2:
+        parser.error('--gpus requires two distinct GPU IDs')
 
     source_dir = Path(__file__).resolve().parents[1]
     multi_script = source_dir / 'scripts' / 'sample_multi_gpu.py'
@@ -56,7 +61,7 @@ def main():
     per_worker = rounds // 2 * 32
     command = [
         sys.executable, '-u', str(multi_script),
-        '--gpus', '4,7', '--num-rounds', str(rounds),
+        '--gpus', ','.join(args.gpus), '--num-rounds', str(rounds),
         '--sample-seed', str(args.sample_seed),
         '--save-dir', str(output_dir),
         '--main-script', str(main_script), '--',
@@ -84,7 +89,8 @@ def main():
     ]
     print(f'EquiformerV2 coordinate checkpoint: {args.checkpoint.resolve()}', flush=True)
     print(f'Conditional lattice checkpoint: {args.lattice_checkpoint.resolve()}', flush=True)
-    print(f'Sampling: GPU 4 = {per_worker}; GPU 7 = {per_worker}', flush=True)
+    print(f'Sampling: GPU {args.gpus[0]} = {per_worker}; '
+          f'GPU {args.gpus[1]} = {per_worker}', flush=True)
     print(f'Command: {shlex.join(command)}', flush=True)
     if args.dry_run:
         return
