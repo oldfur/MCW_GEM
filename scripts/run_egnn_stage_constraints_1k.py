@@ -17,6 +17,9 @@ from sample_multi_gpu import parse_gpu_list
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# The successful EGNN sampling run recorded checkpoints under this separate
+# data-volume checkout, while this script can be invoked from the home checkout.
+HISTORICAL_OUTPUTS = Path('/data1/mcw/mcw/MCW_GEM/outputs')
 ARMS = {
     'A_raw': (False, False, False),
     'B_smact': (True, False, False),
@@ -28,16 +31,28 @@ CONTRASTS = [('B_smact', 'A_raw'), ('C_softzbl', 'A_raw'),
              ('D_smact_softzbl', 'B_smact'), ('E_full_hard', 'D_smact_softzbl')]
 
 
+def output_roots():
+    roots = [ROOT / 'outputs', HISTORICAL_OUTPUTS]
+    return list(dict.fromkeys(path.resolve() for path in roots if path.is_dir()))
+
+
 def discover_checkpoint():
-    candidates = list((ROOT / 'outputs').glob('*/diffusion_LF_wrap/checkpoint_epoch259.pt'))
-    verified = []
+    roots = output_roots()
+    candidates = list(dict.fromkeys(
+        path.resolve() for root in roots
+        for path in root.glob('*/diffusion_LF_wrap/checkpoint_epoch259.pt')
+    ))
+    verified, rejected = [], []
     for path in candidates:
         try:
             verified.append(verify_egnn_checkpoint(path)[0])
-        except (OSError, RuntimeError, ValueError, EOFError):
-            pass
+        except (OSError, RuntimeError, ValueError, EOFError) as exc:
+            rejected.append(f'{path}: {exc}')
     if len(verified) != 1:
-        raise RuntimeError(f'Expected one verified EGNN epoch 259 checkpoint; found {verified}')
+        raise RuntimeError(
+            f'Expected one verified EGNN epoch 259 checkpoint; searched {roots}; '
+            f'candidates={candidates}; verified={verified}; rejected={rejected}'
+        )
     checkpoint = verified[0]
     saved_args = load_json(checkpoint.parent / 'args.json')
     if saved_args:
@@ -51,16 +66,23 @@ def discover_checkpoint():
 
 
 def discover_lattice_checkpoint():
-    candidates = list((ROOT / 'outputs').glob('*/diffusion_L/generative_model_ema_epoch220.npy'))
-    verified = []
+    roots = output_roots()
+    candidates = list(dict.fromkeys(
+        path.resolve() for root in roots
+        for path in root.glob('*/diffusion_L/generative_model_ema_epoch220.npy')
+    ))
+    verified, rejected = [], []
     for path in candidates:
         try:
             verify_conditional_lattice_checkpoint(path)
             verified.append(path.resolve())
-        except (OSError, RuntimeError, ValueError, EOFError, SystemExit):
-            pass
+        except (OSError, RuntimeError, ValueError, EOFError, SystemExit) as exc:
+            rejected.append(f'{path}: {exc}')
     if len(verified) != 1:
-        raise RuntimeError(f'Expected one verified conditional lattice epoch 220 checkpoint; found {verified}')
+        raise RuntimeError(
+            f'Expected one verified conditional lattice epoch 220 checkpoint; searched {roots}; '
+            f'candidates={candidates}; verified={verified}; rejected={rejected}'
+        )
     return verified[0]
 
 
