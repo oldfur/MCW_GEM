@@ -291,7 +291,8 @@ def setup_shared_args(parser):
                         action='store_false',
                         help='Disable final low-noise geometry correction; diagnostic ablation only.')
     parser.add_argument('--geometry-correction-mode', type=str, default='default',
-                        choices=('default', 'zbl', 'interleaved_zbl_softZ', 'interleaved_zbl_softz'),
+                        choices=('default', 'zbl', 'interleaved_zbl_softZ', 'interleaved_zbl_softz',
+                                 'interleaved_zbl_softz_hard'),
                         help='Final geometry correction strategy. default preserves the existing sampler; zbl applies post-decode ZBL relaxation; interleaved_zbl_softZ applies soft-Z ZBL during the last reverse steps.')
     parser.add_argument('--zbl-correction-inner-steps', type=int, default=20,
                         help='Number of small ZBL relaxation steps used when --geometry-correction-mode zbl.')

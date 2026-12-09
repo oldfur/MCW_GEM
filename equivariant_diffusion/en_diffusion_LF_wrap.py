@@ -1186,7 +1186,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
         self.atom_decode_mode = atom_decode_mode
         self.geometry_correction_enabled = bool(geometry_correction)
         geometry_correction_mode = str(geometry_correction_mode).lower()
-        if geometry_correction_mode not in {"default", "zbl", "interleaved_zbl_softz"}:
+        if geometry_correction_mode not in {"default", "zbl", "interleaved_zbl_softz", "interleaved_zbl_softz_hard"}:
             raise ValueError(f"Unknown geometry_correction_mode={geometry_correction_mode!r}")
         self.geometry_correction_mode = geometry_correction_mode
         self.zbl_correction_inner_steps = max(0, int(zbl_correction_inner_steps))
@@ -4683,7 +4683,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
                 elif self.geometry_correction_enabled and self.geometry_correction_mode == "zbl":
                     if i == geometry_correction_window_start:
                         print("[GeometryCorrection] mode=zbl; skipping reverse-loop hard local correction. Post-decode ZBL relaxation will run after atom finalization.")
-                elif self.geometry_correction_enabled and self.geometry_correction_mode == "interleaved_zbl_softz":
+                elif self.geometry_correction_enabled and self.geometry_correction_mode in {"interleaved_zbl_softz", "interleaved_zbl_softz_hard"}:
                     pass
                 elif i == geometry_correction_window_start:
                     print("[GeometryCorrection] disabled; skipping final-window local repulsion correction.")
@@ -4691,7 +4691,7 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
 
             if (
                 self.geometry_correction_enabled
-                and self.geometry_correction_mode == "interleaved_zbl_softz"
+                and self.geometry_correction_mode in {"interleaved_zbl_softz", "interleaved_zbl_softz_hard"}
                 and i >= interleaved_zbl_window_start
             ):
                 zx = z[:, :, :3]
@@ -4722,6 +4722,36 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
                     geometry_correction_last_post_min = post_min.detach().clone()
                     geometry_correction_steps_applied += 1
                     z[:, :, :3] = zx
+                if (self.geometry_correction_mode == "interleaved_zbl_softz_hard"
+                        and atom_type_state is not None):
+                    # Keep the Soft-Z step identical to the soft-only arm, then
+                    # apply the existing hard threshold correction to its output.
+                    before_hard = z[:, :, :3].detach().clone()
+                    after_hard = self.local_repulsion_correction(
+                        before_hard, cell, node_mask,
+                        d_min=geometry_correction_d_min, margin=0.05, alpha=0.5,
+                    )
+                    hard_delta_frac = after_hard - before_hard
+                    hard_delta_frac = hard_delta_frac - torch.round(hard_delta_frac)
+                    hard_delta_cart = self._frac_to_cart(hard_delta_frac, cell) * node_mask
+                    if geometry_correction_disp_cart_sum is None:
+                        geometry_correction_disp_cart_sum = torch.zeros_like(after_hard)
+                    if geometry_correction_first_pre_min is None:
+                        geometry_correction_first_pre_min, _, _, _ = self._pbc_pair_distance_stats(
+                            before_hard, cell, node_mask, cutoff=geometry_correction_d_min,
+                        )
+                    geometry_correction_disp_cart_sum = geometry_correction_disp_cart_sum + hard_delta_cart
+                    geometry_correction_last_post_min, _, _, _ = self._pbc_pair_distance_stats(
+                        after_hard, cell, node_mask, cutoff=geometry_correction_d_min,
+                    )
+                    geometry_correction_steps_applied += 1
+                    z[:, :, :3] = after_hard
+                    self._record_local_repulsion_correction(
+                        round_index=round_index, step_index=step_index,
+                        frac_before=before_hard, frac_after=after_hard,
+                        cell=cell, node_mask=node_mask, cutoff=geometry_correction_d_min,
+                        lambda_sym=lambda_sym,
+                    )
         # --- end of for T steps
 
             self._record_atom_type_state_flow(
@@ -4842,6 +4872,10 @@ class EquiTransVariationalDiffusion_LF_wrap(torch.nn.Module):
         n_corrector_steps=1, snr=0.01, round_index=0, lambda_sym=0.0,
         collect_pre_correction=False,
     ):
+        if self.geometry_correction_mode == "interleaved_zbl_softz_hard":
+            raise NotImplementedError(
+                "Soft-ZBL + hard threshold is implemented for sample_score_sde only"
+            )
         print('Sampling cell given real length/angles ...')
         rl = rl.to(node_mask.device)
         ra = ra.to(node_mask.device)
