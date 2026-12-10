@@ -1,0 +1,11 @@
+{
+  "reference": "MP-20 processed training split: RandomState(1) shuffle, first 27138 of 45229",
+  "targets": [
+    {"name": "Li-O-Ni_allowed", "level": "system", "mode": "allowed", "elements": ["Li", "O", "Ni"], "mp20_train_support": 30},
+    {"name": "Li-O-Ni_required", "level": "system", "mode": "required", "elements": ["Li", "O", "Ni"], "mp20_train_support": 30},
+    {"name": "Li-F-V_required", "level": "system", "mode": "required", "elements": ["Li", "F", "V"], "mp20_train_support": 50},
+    {"name": "LiNiO2", "level": "stoichiometry", "formula": "LiNiO2", "mp20_train_support": 12},
+    {"name": "LiVF4", "level": "stoichiometry", "formula": "LiVF4", "mp20_train_support": 13},
+    {"name": "LiFeF3", "level": "stoichiometry", "formula": "LiFeF3", "mp20_train_support": 12}
+  ]
+}
