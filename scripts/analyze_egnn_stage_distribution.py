@@ -13,6 +13,7 @@ import csv
 import json
 from itertools import combinations
 from pathlib import Path
+import sys
 
 import numpy as np
 from scipy.spatial.distance import jensenshannon
@@ -20,6 +21,8 @@ from scipy.stats import wasserstein_distance
 
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 ARMS = ('A_raw', 'B_smact', 'C_softzbl', 'D_smact_softzbl', 'E_full_hard')
 CONTINUOUS = ('num_atoms', 'lattice_a', 'lattice_b', 'lattice_c',
               'lattice_alpha', 'lattice_beta', 'lattice_gamma',
